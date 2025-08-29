@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Årshjul – Admin</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2372a3ff'/%3E%3C/svg%3E">
+  <style>
+    :root{
+      --bg:#0b1220; --fg:#e6eefc; --muted:#9fb0d3; --card:#101a33; --border:#1e2b4f; --accent:#72a3ff;
+    }
+    :root.light{
+      --bg:#ffffff; --fg:#0b1220; --muted:#52607a; --card:#ffffff; --border:#e5e7eb; --accent:#2b59ff;
+    }
+    *{box-sizing:border-box}
+    body{margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif}
+    header{display:flex; gap:12px; align-items:center; padding:18px 20px; border-bottom:1px solid var(--border)}
+    h1{margin:0; font-size:20px}
+    .wrap{max-width:960px; margin:20px auto; padding:0 16px; display:grid; gap:16px}
+    .card{background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px}
+    .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+    .row3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px}
+    input,textarea,button{background:color-mix(in hsl, var(--card) 70%, black 10%); color:var(--fg); border:1px solid var(--border); border-radius:10px; padding:10px 12px}
+    :root.light input,:root.light textarea,:root.light button{ background:color-mix(in hsl, var(--card) 85%, white 10%) }
+    button{cursor:pointer}
+    .pill{display:inline-flex; align-items:center; gap:8px; font-size:12px; padding:6px 10px; border-radius:999px; border:1px solid var(--border)}
+    a{color:var(--accent)}
+    .hint{color:var(--muted); font-size:12px}
+    .ok{color:#5bd6a2}
+    .err{color:#ff7a7a}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Årshjul – Admin</h1>
+    <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+      <a href="./" class="pill">← Till årshjulet</a>
+      <label class="pill" style="gap:6px; cursor:pointer">
+        <input id="themeSwitch" type="checkbox" />
+        <span id="themeLabel">Mörkt</span>
+      </label>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="card">
+      <h2 style="margin:0 0 8px">Inställningar</h2>
+      <div class="row">
+        <input id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+        <input id="apiKey" placeholder="ADMIN_TOKEN" />
+      </div>
+      <div class="hint">URL & token sparas lokalt i webbläsaren och används även av publika sidan.</div>
+      <div style="margin-top:10px; display:flex; gap:10px; align-items:center">
+        <button id="test">Testa anslutning</button>
+        <span id="status"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 8px">Lägg till händelse</h2>
+      <div class="row3">
+        <input id="title" placeholder="Titel" />
+        <input id="category" placeholder="Kategori" />
+        <input id="color" type="color" value="#72a3ff" />
+      </div>
+      <div class="row3" style="margin-top:10px">
+        <input id="start" type="date" />
+        <input id="end" type="date" />
+        <input id="location" placeholder="Plats (valfritt)" />
+      </div>
+      <div class="row" style="margin-top:10px">
+        <input id="link" placeholder="Länk (valfritt)" />
+        <input id="id" placeholder="id (tomt = genereras)" />
+      </div>
+      <textarea id="desc" rows="4" placeholder="Beskrivning" style="margin-top:10px"></textarea>
+      <div style="margin-top:10px; display:flex; gap:10px">
+        <button id="save">Spara</button>
+        <button id="clear">Töm formulär</button>
+      </div>
+      <div id="msg" class="hint" style="margin-top:10px"></div>
+    </section>
+  </div>
+
+<script>
+const DEFAULT_API_BASE = 'https://script.google.com/macros/s/AKfycbySOXro_Qk9bqD98mUBbJ3h1voYuD-EJ1QD8ZLpsi3cw8feXCUx-shoMYI0umx6vEnW/exec';
+const el = (s)=>document.querySelector(s);
+
+function initTheme(){
+  const saved = localStorage.getItem('theme2') || 'dark';
+  const root = document.documentElement;
+  const sw = el('#themeSwitch'); const lbl = el('#themeLabel');
+  const isLight = saved==='light';
+  root.classList.toggle('light', isLight);
+  sw.checked = isLight; lbl.textContent = isLight ? 'Ljust' : 'Mörkt';
+  sw.onchange = ()=>{ const on=sw.checked; root.classList.toggle('light', on); localStorage.setItem('theme2', on?'light':'dark'); lbl.textContent = on?'Ljust':'Mörkt'; };
+}
+
+async function testConnection(){
+  const base = el('#apiUrl').value.trim();
+  el('#status').textContent = 'Testar…';
+  try{
+    const res = await fetch(base+'?action=list', {headers:{'Accept':'application/json'}});
+    if(!res.ok) throw new Error(String(res.status));
+    await res.json();
+    el('#status').innerHTML = '<span class="ok">OK – API svarade</span>';
+  }catch(e){
+    el('#status').innerHTML = '<span class="err">Fel – kontrollera URL/åtkomst</span>';
+  }
+}
+
+async function saveEvent(){
+  const base = el('#apiUrl').value.trim();
+  const key  = el('#apiKey').value.trim();
+  const msg  = el('#msg');
+
+  if(!base || !key){ msg.innerHTML = '<span class="err">Fyll i URL och ADMIN_TOKEN</span>'; return; }
+
+  const payload = {
+    action:'upsert',
+    token:key,
+    id: (el('#id').value.trim() || Math.random().toString(36).slice(2,10)),
+    title: el('#title').value.trim(),
+    description: el('#desc').value.trim(),
+    start_date: el('#start').value,
+    end_date: el('#end').value || '',
+    category: el('#category').value.trim() || '',
+    color: el('#color').value || '',
+    link: el('#link').value.trim() || '',
+    location: el('#location').value.trim() || ''
+  };
+
+  if(!payload.title || !payload.start_date){
+    msg.innerHTML = '<span class="err">Titel och startdatum krävs</span>'; return;
+  }
+
+  // spara settings lokalt för index.html
+  localStorage.setItem('apiUrl', base);
+  localStorage.setItem('apiKey', key);
+
+  try{
+    const body = new URLSearchParams(payload);
+    const res = await fetch(base, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}, body});
+    const text = await res.text();
+    const j = JSON.parse(text);
+    if(!res.ok || j.error){ throw new Error(j.error || res.status); }
+    msg.innerHTML = '<span class="ok">Sparat ✔</span>';
+    // Nollställ formuläret (behåll kategori/färg om du vill)
+    // el('#id').value = ''; el('#title').value = ''; el('#desc').value = ''; el('#start').value = ''; el('#end').value = ''; el('#link').value = ''; el('#location').value='';
+  }catch(e){
+    msg.innerHTML = '<span class="err">Fel vid sparning: '+e.message+'</span>';
+  }
+}
+
+window.addEventListener('DOMContentLoaded', ()=>{
+  initTheme();
+  el('#apiUrl').value = localStorage.getItem('apiUrl') || DEFAULT_API_BASE;
+  el('#apiKey').value = localStorage.getItem('apiKey') || '';
+
+  el('#test').onclick = testConnection;
+  el('#save').onclick = saveEvent;
+  el('#clear').onclick = ()=>{ ['id','title','desc','start','end','link','location'].forEach(i=>el('#'+i).value=''); };
+});
+</script>
+</body>
+</html>
