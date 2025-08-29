@@ -6,12 +6,8 @@
   <title>Årshjul – Admin</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2372a3ff'/%3E%3C/svg%3E">
   <style>
-    :root{
-      --bg:#0b1220; --fg:#e6eefc; --muted:#9fb0d3; --card:#101a33; --border:#1e2b4f; --accent:#72a3ff;
-    }
-    :root.light{
-      --bg:#ffffff; --fg:#0b1220; --muted:#52607a; --card:#ffffff; --border:#e5e7eb; --accent:#2b59ff;
-    }
+    :root{ --bg:#0b1220; --fg:#e6eefc; --muted:#9fb0d3; --card:#101a33; --border:#1e2b4f; --accent:#72a3ff; }
+    :root.light{ --bg:#ffffff; --fg:#0b1220; --muted:#52607a; --card:#ffffff; --border:#e5e7eb; --accent:#2b59ff; }
     *{box-sizing:border-box}
     body{margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif}
     header{display:flex; gap:12px; align-items:center; padding:18px 20px; border-bottom:1px solid var(--border)}
@@ -20,14 +16,16 @@
     .card{background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px}
     .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
     .row3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px}
-    input,textarea,button{background:color-mix(in hsl, var(--card) 70%, black 10%); color:var(--fg); border:1px solid var(--border); border-radius:10px; padding:10px 12px}
-    :root.light input,:root.light textarea,:root.light button{ background:color-mix(in hsl, var(--card) 85%, white 10%) }
+    input,textarea,button,select{background:color-mix(in hsl, var(--card) 70%, black 10%); color:var(--fg); border:1px solid var(--border); border-radius:10px; padding:10px 12px}
+    :root.light input,:root.light textarea,:root.light button,:root.light select{ background:color-mix(in hsl, var(--card) 85%, white 10%) }
     button{cursor:pointer}
     .pill{display:inline-flex; align-items:center; gap:8px; font-size:12px; padding:6px 10px; border-radius:999px; border:1px solid var(--border)}
     a{color:var(--accent)}
     .hint{color:var(--muted); font-size:12px}
     .ok{color:#5bd6a2}
     .err{color:#ff7a7a}
+    .chips{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+    .chip{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--border); border-radius:999px; background:var(--card); font-size:12px; cursor:pointer}
   </style>
 </head>
 <body>
@@ -49,7 +47,7 @@
         <input id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
         <input id="apiKey" placeholder="ADMIN_TOKEN" />
       </div>
-      <div class="hint">URL & token sparas lokalt i webbläsaren och används även av publika sidan.</div>
+      <div class="hint">URL & token sparas i webbläsaren (används även av publika sidan).</div>
       <div style="margin-top:10px; display:flex; gap:10px; align-items:center">
         <button id="test">Testa anslutning</button>
         <span id="status"></span>
@@ -57,10 +55,18 @@
     </section>
 
     <section class="card">
+      <h2 style="margin:0 0 8px">Kategorier</h2>
+      <div class="hint">Klicka för att välja en kategori, eller skriv en ny i fältet nedan.</div>
+      <div id="catChips" class="chips"></div>
+    </section>
+
+    <section class="card">
       <h2 style="margin:0 0 8px">Lägg till händelse</h2>
       <div class="row3">
         <input id="title" placeholder="Titel" />
-        <input id="category" placeholder="Kategori" />
+        <!-- Fritext med förslag -->
+        <input id="category" list="catlist" placeholder="Kategori (välj eller skriv ny)" />
+        <datalist id="catlist"></datalist>
         <input id="color" type="color" value="#72a3ff" />
       </div>
       <div class="row3" style="margin-top:10px">
@@ -82,83 +88,124 @@
   </div>
 
 <script>
-const DEFAULT_API_BASE = 'https://script.google.com/macros/s/AKfycbySOXro_Qk9bqD98mUBbJ3h1voYuD-EJ1QD8ZLpsi3cw8feXCUx-shoMYI0umx6vEnW/exec';
-const el = (s)=>document.querySelector(s);
+const DEFAULT_API_BASE='https://script.google.com/macros/s/AKfycbySOXro_Qk9bqD98mUBbJ3h1voYuD-EJ1QD8ZLpsi3cw8feXCUx-shoMYI0umx6vEnW/exec';
+const el=s=>document.querySelector(s);
 
 function initTheme(){
-  const saved = localStorage.getItem('theme2') || 'dark';
-  const root = document.documentElement;
-  const sw = el('#themeSwitch'); const lbl = el('#themeLabel');
-  const isLight = saved==='light';
-  root.classList.toggle('light', isLight);
-  sw.checked = isLight; lbl.textContent = isLight ? 'Ljust' : 'Mörkt';
-  sw.onchange = ()=>{ const on=sw.checked; root.classList.toggle('light', on); localStorage.setItem('theme2', on?'light':'dark'); lbl.textContent = on?'Ljust':'Mörkt'; };
+  const saved=localStorage.getItem('theme2')||'dark';
+  const root=document.documentElement, sw=el('#themeSwitch'), lbl=el('#themeLabel');
+  const isLight=saved==='light'; root.classList.toggle('light',isLight);
+  sw.checked=isLight; lbl.textContent=isLight?'Ljust':'Mörkt';
+  sw.onchange=()=>{const on=sw.checked; root.classList.toggle('light',on); localStorage.setItem('theme2',on?'light':'dark'); lbl.textContent=on?'Ljust':'Mörkt';};
 }
 
+function getApi(){ return (el('#apiUrl').value.trim() || localStorage.getItem('apiUrl') || DEFAULT_API_BASE); }
+function setApi(url){ el('#apiUrl').value=url; localStorage.setItem('apiUrl',url); }
+function setToken(tok){ localStorage.setItem('apiKey',tok); }
+
 async function testConnection(){
-  const base = el('#apiUrl').value.trim();
-  el('#status').textContent = 'Testar…';
+  const base=getApi(); el('#status').textContent='Testar…';
   try{
-    const res = await fetch(base+'?action=list', {headers:{'Accept':'application/json'}});
+    const res=await fetch(base+'?action=list',{headers:{'Accept':'application/json'}});
     if(!res.ok) throw new Error(String(res.status));
-    await res.json();
-    el('#status').innerHTML = '<span class="ok">OK – API svarade</span>';
-  }catch(e){
-    el('#status').innerHTML = '<span class="err">Fel – kontrollera URL/åtkomst</span>';
+    await res.json(); el('#status').innerHTML='<span class="ok">OK – API svarade</span>';
+  }catch(e){ el('#status').innerHTML='<span class="err">Fel – kontrollera URL/åtkomst</span>'; }
+}
+
+/* Hämta kategorier från API och bygg förslag + chips */
+async function loadCategories(){
+  const base=getApi();
+  try{
+    const res=await fetch(base+'?action=list',{headers:{'Accept':'application/json'}});
+    if(!res.ok) throw new Error();
+    const data=await res.json();
+    const cats=[...new Set((Array.isArray(data)?data:(data.events||[])).map(e=>e.category).filter(Boolean))].sort();
+
+    // datalist
+    const dl=el('#catlist'); dl.innerHTML=cats.map(c=>`<option value="${c}"></option>`).join('');
+
+    // chips
+    const chips=el('#catChips'); chips.innerHTML='';
+    cats.forEach(c=>{
+      const span=document.createElement('span'); span.className='chip'; span.textContent=c;
+      span.onclick=()=>{ el('#category').value=c; };
+      chips.appendChild(span);
+    });
+  }catch{
+    // visa tomt, inget allvarligt
   }
+}
+
+/* Datumhjälpare: formatera YYYY-MM-DD */
+function fmtDate(d){const y=d.getUTCFullYear();const m=String(d.getUTCMonth()+1).padStart(2,'0');const da=String(d.getUTCDate()).padStart(2,'0');return `${y}-${m}-${da}`;}
+function parseDate(str){ // tolka som UTC
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str); if(!m) return null;
+  return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12,0,0));
+}
+/* Om slut < start → lägg på år tills slut > start */
+function normalizeEnd(startStr,endStr){
+  const s=parseDate(startStr); let e=parseDate(endStr);
+  if(!s || !e) return endStr;
+  while(e<=s){ e.setUTCFullYear(e.getUTCFullYear()+1); }
+  return fmtDate(e);
 }
 
 async function saveEvent(){
-  const base = el('#apiUrl').value.trim();
-  const key  = el('#apiKey').value.trim();
-  const msg  = el('#msg');
+  const base=getApi(); const key=el('#apiKey').value.trim(); const msg=el('#msg');
+  if(!base||!key){ msg.innerHTML='<span class="err">Fyll i URL och ADMIN_TOKEN</span>'; return; }
 
-  if(!base || !key){ msg.innerHTML = '<span class="err">Fyll i URL och ADMIN_TOKEN</span>'; return; }
+  let start=el('#start').value.trim();
+  let end=(el('#end').value||'').trim();
 
-  const payload = {
-    action:'upsert',
-    token:key,
-    id: (el('#id').value.trim() || Math.random().toString(36).slice(2,10)),
-    title: el('#title').value.trim(),
-    description: el('#desc').value.trim(),
-    start_date: el('#start').value,
-    end_date: el('#end').value || '',
-    category: el('#category').value.trim() || '',
-    color: el('#color').value || '',
-    link: el('#link').value.trim() || '',
-    location: el('#location').value.trim() || ''
-  };
-
-  if(!payload.title || !payload.start_date){
-    msg.innerHTML = '<span class="err">Titel och startdatum krävs</span>'; return;
+  if(end && start && parseDate(end) && parseDate(start) && parseDate(end) <= parseDate(start)){
+    end = normalizeEnd(start,end); // fix för årsskifte
   }
 
-  // spara settings lokalt för index.html
-  localStorage.setItem('apiUrl', base);
-  localStorage.setItem('apiKey', key);
+  const payload={
+    action:'upsert',
+    token:key,
+    id:(el('#id').value.trim() || Math.random().toString(36).slice(2,10)),
+    title:el('#title').value.trim(),
+    description:el('#desc').value.trim(),
+    start_date:start,
+    end_date:end,
+    category:el('#category').value.trim() || '',
+    color:el('#color').value || '',
+    link:el('#link').value.trim() || '',
+    location:el('#location').value.trim() || ''
+  };
+
+  if(!payload.title || !payload.start_date){ msg.innerHTML='<span class="err">Titel och startdatum krävs</span>'; return; }
+
+  setApi(base); setToken(key);
 
   try{
-    const body = new URLSearchParams(payload);
-    const res = await fetch(base, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}, body});
-    const text = await res.text();
-    const j = JSON.parse(text);
-    if(!res.ok || j.error){ throw new Error(j.error || res.status); }
-    msg.innerHTML = '<span class="ok">Sparat ✔</span>';
-    // Nollställ formuläret (behåll kategori/färg om du vill)
-    // el('#id').value = ''; el('#title').value = ''; el('#desc').value = ''; el('#start').value = ''; el('#end').value = ''; el('#link').value = ''; el('#location').value='';
+    const body=new URLSearchParams(payload);
+    const res=await fetch(base,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body});
+    const text=await res.text(); const j=JSON.parse(text);
+    if(!res.ok || j.error) throw new Error(j.error||res.status);
+    msg.innerHTML='<span class="ok">Sparat ✔</span>';
+    // uppdatera kategoriförslag efter ny sparad kategori
+    loadCategories();
   }catch(e){
-    msg.innerHTML = '<span class="err">Fel vid sparning: '+e.message+'</span>';
+    msg.innerHTML='<span class="err">Fel vid sparning: '+e.message+'</span>';
   }
 }
 
-window.addEventListener('DOMContentLoaded', ()=>{
+window.addEventListener('DOMContentLoaded',()=>{
   initTheme();
-  el('#apiUrl').value = localStorage.getItem('apiUrl') || DEFAULT_API_BASE;
-  el('#apiKey').value = localStorage.getItem('apiKey') || '';
+  el('#apiUrl').value=localStorage.getItem('apiUrl')||DEFAULT_API_BASE;
+  el('#apiKey').value=localStorage.getItem('apiKey')||'';
 
-  el('#test').onclick = testConnection;
-  el('#save').onclick = saveEvent;
-  el('#clear').onclick = ()=>{ ['id','title','desc','start','end','link','location'].forEach(i=>el('#'+i).value=''); };
+  el('#test').onclick=testConnection;
+  el('#save').onclick=saveEvent;
+  el('#clear').onclick=()=>{ ['id','title','desc','start','end','link','location'].forEach(i=>el('#'+i).value=''); };
+
+  // uppdatera suggestions när URL ändras
+  el('#apiUrl').addEventListener('change',()=>{ setApi(el('#apiUrl').value.trim()); loadCategories(); });
+
+  // initial laddning
+  loadCategories();
 });
 </script>
 </body>
