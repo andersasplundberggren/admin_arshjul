@@ -12,10 +12,14 @@
     body{margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif}
     header{display:flex; gap:12px; align-items:center; padding:18px 20px; border-bottom:1px solid var(--border)}
     h1{margin:0; font-size:20px}
+    /* Logo-stil */
+    .logo{height:32px; width:auto; display:block}
+    @media (max-width:980px){ .logo{height:26px} }
+
     .wrap{max-width:960px; margin:20px auto; padding:0 16px; display:grid; gap:16px}
     .card{background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px}
     .row{display:grid; grid-template-columns:1fr 1fr; gap:12px}
-    .row3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px}
+    .row3{display:grid; grid-template-columns:1fr 1fR 1fr; gap:12px}
     input,textarea,button,select{background:color-mix(in hsl, var(--card) 70%, black 10%); color:var(--fg); border:1px solid var(--border); border-radius:10px; padding:10px 12px}
     :root.light input,:root.light textarea,:root.light button,:root.light select{ background:color-mix(in hsl, var(--card) 85%, white 10%) }
     button{cursor:pointer}
@@ -30,6 +34,7 @@
 </head>
 <body>
   <header>
+    <img class="logo" src="https://karlskoga.se/images/18.17cf90041722ce1749b5e/1640015633047/Karlskoga_liggande.png" alt="Karlskoga kommun">
     <h1>Årshjul – Admin</h1>
     <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
       <a href="./" class="pill">← Till årshjulet</a>
@@ -62,21 +67,23 @@
 
     <section class="card">
       <h2 style="margin:0 0 8px">Lägg till händelse</h2>
-      <div class="row3">
+      <div class="row" style="grid-template-columns:2fr 2fr 1fr">
         <input id="title" placeholder="Titel" />
-        <!-- Fritext med förslag -->
         <input id="category" list="catlist" placeholder="Kategori (välj eller skriv ny)" />
         <datalist id="catlist"></datalist>
-        <input id="color" type="color" value="#72a3ff" />
       </div>
       <div class="row3" style="margin-top:10px">
         <input id="start" type="date" />
         <input id="end" type="date" />
-        <input id="location" placeholder="Plats (valfritt)" />
+        <input id="color" type="color" value="#72a3ff" />
       </div>
       <div class="row" style="margin-top:10px">
+        <input id="location" placeholder="Plats (valfritt)" />
         <input id="link" placeholder="Länk (valfritt)" />
+      </div>
+      <div class="row" style="margin-top:10px">
         <input id="id" placeholder="id (tomt = genereras)" />
+        <input disabled value="Beskrivning:" />
       </div>
       <textarea id="desc" rows="4" placeholder="Beskrivning" style="margin-top:10px"></textarea>
       <div style="margin-top:10px; display:flex; gap:10px">
@@ -112,7 +119,6 @@ async function testConnection(){
   }catch(e){ el('#status').innerHTML='<span class="err">Fel – kontrollera URL/åtkomst</span>'; }
 }
 
-/* Hämta kategorier från API och bygg förslag + chips */
 async function loadCategories(){
   const base=getApi();
   try{
@@ -121,28 +127,18 @@ async function loadCategories(){
     const data=await res.json();
     const cats=[...new Set((Array.isArray(data)?data:(data.events||[])).map(e=>e.category).filter(Boolean))].sort();
 
-    // datalist
     const dl=el('#catlist'); dl.innerHTML=cats.map(c=>`<option value="${c}"></option>`).join('');
-
-    // chips
     const chips=el('#catChips'); chips.innerHTML='';
     cats.forEach(c=>{
       const span=document.createElement('span'); span.className='chip'; span.textContent=c;
       span.onclick=()=>{ el('#category').value=c; };
       chips.appendChild(span);
     });
-  }catch{
-    // visa tomt, inget allvarligt
-  }
+  }catch{}
 }
 
-/* Datumhjälpare: formatera YYYY-MM-DD */
 function fmtDate(d){const y=d.getUTCFullYear();const m=String(d.getUTCMonth()+1).padStart(2,'0');const da=String(d.getUTCDate()).padStart(2,'0');return `${y}-${m}-${da}`;}
-function parseDate(str){ // tolka som UTC
-  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str); if(!m) return null;
-  return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12,0,0));
-}
-/* Om slut < start → lägg på år tills slut > start */
+function parseDate(str){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(str); if(!m) return null; return new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12,0,0)); }
 function normalizeEnd(startStr,endStr){
   const s=parseDate(startStr); let e=parseDate(endStr);
   if(!s || !e) return endStr;
@@ -156,9 +152,8 @@ async function saveEvent(){
 
   let start=el('#start').value.trim();
   let end=(el('#end').value||'').trim();
-
   if(end && start && parseDate(end) && parseDate(start) && parseDate(end) <= parseDate(start)){
-    end = normalizeEnd(start,end); // fix för årsskifte
+    end = normalizeEnd(start,end);
   }
 
   const payload={
@@ -185,7 +180,6 @@ async function saveEvent(){
     const text=await res.text(); const j=JSON.parse(text);
     if(!res.ok || j.error) throw new Error(j.error||res.status);
     msg.innerHTML='<span class="ok">Sparat ✔</span>';
-    // uppdatera kategoriförslag efter ny sparad kategori
     loadCategories();
   }catch(e){
     msg.innerHTML='<span class="err">Fel vid sparning: '+e.message+'</span>';
@@ -201,10 +195,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   el('#save').onclick=saveEvent;
   el('#clear').onclick=()=>{ ['id','title','desc','start','end','link','location'].forEach(i=>el('#'+i).value=''); };
 
-  // uppdatera suggestions när URL ändras
   el('#apiUrl').addEventListener('change',()=>{ setApi(el('#apiUrl').value.trim()); loadCategories(); });
-
-  // initial laddning
   loadCategories();
 });
 </script>
